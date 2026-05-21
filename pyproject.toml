@@ -1,0 +1,70 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "audionyx"
+version = "0.1.0"
+description = "Real-time BLE LED music visualizer"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+authors = [
+    {name = "mr-anjaneyam"},
+]
+keywords = ["ble", "led", "music", "visualizer", "fft", "audio", "bluetooth"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Multimedia :: Sound/Audio :: Analysis",
+]
+dependencies = [
+    "numpy>=1.24",
+    "bleak>=0.21",
+    "pyaudiowpatch>=0.2.12",
+    "typer>=0.9",
+    "rich>=13.0",
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+    "pytest-asyncio>=0.21",
+    "black>=23.0",
+    "ruff>=0.1",
+    "isort>=5.12",
+]
+
+[project.scripts]
+audionyx = "audionyx.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/mr-anjaneyam/audionyx"
+Repository = "https://github.com/mr-anjaneyam/audionyx"
+Issues = "https://github.com/mr-anjaneyam/audionyx/issues"
+
+[tool.setuptools.packages.find]
+include = ["audionyx*"]
+
+[tool.black]
+line-length = 100
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+
+[tool.isort]
+profile = "black"
+line_length = 100
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"

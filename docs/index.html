@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <meta name="description" content="Audionyx: Real-time BLE music visualizer for analog RGB LED strips."/>
+  <title>Audionyx | Zero Latency Visualization</title>
+  
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+  <!-- Inter acting as our San Francisco / SF Pro alternative -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+  
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/atom-one-dark.min.css"/>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            theme: {
+              bg: 'var(--bg)',
+              bgAlt: 'var(--bg-alt)',
+              text: 'var(--text)',
+              textMuted: 'var(--text-muted)',
+              border: 'var(--border)',
+              accent: 'var(--accent)',
+              glass: 'var(--glass)',
+            }
+          },
+          boxShadow: {
+            'apple': '0 20px 40px -15px rgba(0,0,0,0.1)',
+            'glow': '0 0 60px var(--accent-glow)',
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* CSS Variable Theme Engine */
+    :root[data-theme="dark"] {
+      --bg: #000000;
+      --bg-alt: #0a0a0c;
+      --text: #f5f5f7;
+      --text-muted: #86868b;
+      --border: rgba(255, 255, 255, 0.1);
+      --accent: #2997ff;
+      --accent-glow: rgba(41, 151, 255, 0.3);
+      --glass: rgba(0, 0, 0, 0.6);
+      --invert: 0;
+    }
+
+    :root[data-theme="light"] {
+      --bg: #f5f5f7;
+      --bg-alt: #ffffff;
+      --text: #1d1d1f;
+      --text-muted: #6e6e73;
+      --border: rgba(0, 0, 0, 0.1);
+      --accent: #0066cc;
+      --accent-glow: rgba(0, 102, 204, 0.2);
+      --glass: rgba(255, 255, 255, 0.7);
+      --invert: 1;
+    }
+
+    :root[data-theme="aurora"] {
+      --bg: #050511;
+      --bg-alt: #0a0b1a;
+      --text: #ffffff;
+      --text-muted: #94a3b8;
+      --border: rgba(0, 255, 204, 0.15);
+      --accent: #00ffcc;
+      --accent-glow: rgba(0, 255, 204, 0.4);
+      --glass: rgba(5, 5, 17, 0.6);
+      --invert: 0;
+    }
+
+    /* Core Layout & Typography */
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      transition: background-color 0.8s ease, color 0.8s ease;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    ::selection { background: var(--accent); color: #fff; }
+    
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+    /* Sticky Storytelling Containers */
+    .story-container {
+      height: 300vh; /* Creates scrolling space */
+      position: relative;
+    }
+    
+    .story-sticky {
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    /* Scroll Reveals */
+    .cinematic-text {
+      opacity: 0;
+      transform: translateY(40px);
+      transition: all 1.2s cubic-bezier(0.16, 1, 0.3, 1);
+      position: absolute;
+      text-align: center;
+      width: 100%;
+      padding: 0 24px;
+    }
+
+    .cinematic-text.in-view {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    
+    .cinematic-text.exit-view {
+      opacity: 0;
+      transform: translateY(-40px);
+    }
+
+    /* Standard Reveals */
+    .reveal {
+      opacity: 0;
+      transform: translateY(30px);
+      transition: all 1s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .reveal.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* Gradients & Glass */
+    .text-gradient {
+      background-clip: text;
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-image: linear-gradient(90deg, var(--text), var(--text-muted));
+    }
+    
+    .glass-panel {
+      background: var(--glass);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
+      border: 1px solid var(--border);
+    }
+
+    /* Hardware Image Treatment */
+    .hw-img {
+      transition: transform 0.7s ease, filter 0.7s ease;
+      filter: grayscale(100%) contrast(1.2);
+    }
+    .hw-img:hover {
+      transform: scale(1.02);
+      filter: grayscale(0%) contrast(1);
+    }
+
+    /* Apple-style specific utilities */
+    .squircle { border-radius: 2rem; }
+    .nav-link { position: relative; }
+    .nav-link::after {
+      content: ''; position: absolute; bottom: -4px; left: 0; width: 0%; height: 1px;
+      background: var(--text); transition: width 0.3s ease;
+    }
+    .nav-link:hover::after { width: 100%; }
+
+    #ambient-glow {
+      position: fixed; inset: 0; pointer-events: none; z-index: -1;
+      background: radial-gradient(circle at 50% 50%, var(--accent-glow) 0%, transparent 60%);
+      opacity: 0; transition: opacity 1s ease;
+    }
+    
+    /* Code overrides */
+    pre code.hljs { background: var(--bg-alt) !important; padding: 2rem !important; border-radius: 1rem; border: 1px solid var(--border); }
+
+    /* Mobile responsive */
+    pre { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    @media (max-width: 640px) {
+      pre code.hljs { padding: 1rem !important; font-size: 12px; line-height: 1.6; }
+      .squircle { border-radius: 1.25rem; }
+      .story-container { height: 240vh; }
+    }
+    /* Mobile nav panel */
+    #mob-nav { transition: opacity 0.25s ease, transform 0.25s ease; }
+    #mob-nav.mob-open { display: block !important; }
+  </style>
+</head>
+<body class="font-sans">
+
+  <div id="ambient-glow"></div>
+
+  <nav class="fixed top-6 left-0 right-0 z-50 px-4 sm:px-6 flex justify-center">
+    <div class="glass-panel px-4 sm:px-6 py-3 rounded-full flex items-center gap-4 sm:gap-8 shadow-apple transition-all duration-500 w-full max-w-fit">
+      <a href="#" class="font-semibold tracking-tight text-theme-text text-base sm:text-lg flex items-center gap-2 shrink-0">
+        <svg class="w-5 h-5 text-theme-accent" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+        Audionyx
+      </a>
+      <div class="hidden md:flex items-center gap-6 text-sm font-medium text-theme-textMuted">
+        <a href="#hardware" class="nav-link hover:text-theme-text transition-colors">Hardware</a>
+        <a href="#features" class="nav-link hover:text-theme-text transition-colors">Features</a>
+        <a href="#simulator" class="nav-link hover:text-theme-text transition-colors">Simulator</a>
+        <a href="#developer" class="nav-link hover:text-theme-text transition-colors">Developers</a>
+      </div>
+      <a href="https://github.com/mr-anjaneyam/audionyx" target="_blank" class="hidden md:inline bg-theme-text text-theme-bg px-4 py-1.5 rounded-full text-sm font-semibold hover:scale-105 transition-transform shrink-0">
+        GitHub
+      </a>
+      <button id="mob-menu-btn" onclick="toggleMobNav()" class="md:hidden flex flex-col justify-center items-center gap-[5px] w-9 h-9 text-theme-text shrink-0" aria-label="Menu">
+        <span id="hb1" class="w-5 h-0.5 bg-current rounded block transition-all duration-300"></span>
+        <span id="hb2" class="w-5 h-0.5 bg-current rounded block transition-all duration-300"></span>
+        <span id="hb3" class="w-3.5 h-0.5 bg-current rounded block self-end transition-all duration-300"></span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- Mobile nav drawer -->
+  <div id="mob-nav" class="fixed inset-x-4 top-20 z-40 glass-panel rounded-3xl p-5 shadow-2xl" style="display:none">
+    <nav class="flex flex-col gap-1">
+      <a href="#hardware" onclick="closeMobNav()" class="px-4 py-3 rounded-xl text-theme-textMuted hover:text-theme-text hover:bg-white/5 transition-all font-medium">Hardware</a>
+      <a href="#features" onclick="closeMobNav()" class="px-4 py-3 rounded-xl text-theme-textMuted hover:text-theme-text hover:bg-white/5 transition-all font-medium">Features</a>
+      <a href="#simulator" onclick="closeMobNav()" class="px-4 py-3 rounded-xl text-theme-textMuted hover:text-theme-text hover:bg-white/5 transition-all font-medium">Simulator</a>
+      <a href="#developer" onclick="closeMobNav()" class="px-4 py-3 rounded-xl text-theme-textMuted hover:text-theme-text hover:bg-white/5 transition-all font-medium">Developers</a>
+      <div class="mt-2 pt-3 border-t border-theme-border">
+        <a href="https://github.com/mr-anjaneyam/audionyx" target="_blank" onclick="closeMobNav()" class="block w-full text-center bg-theme-text text-theme-bg px-4 py-2.5 rounded-full font-semibold text-sm">View on GitHub</a>
+      </div>
+    </nav>
+  </div>
+
+  <header class="h-screen flex flex-col items-center justify-center relative overflow-hidden px-6">
+    <canvas id="hero-bg" class="absolute inset-0 w-full h-full" style="z-index:0"></canvas>
+    <canvas id="pixel-strip" class="absolute top-0 left-0 right-0 h-1 w-full opacity-50" style="z-index:2"></canvas>
+    
+    <div class="text-center reveal visible" style="position:relative;z-index:1">
+      <h2 class="text-theme-accent font-semibold tracking-widest uppercase text-xs sm:text-sm mb-4">Introducing Audionyx</h2>
+      <h1 class="text-[2.6rem] sm:text-6xl md:text-8xl lg:text-[120px] font-bold tracking-tighter leading-none mb-6">
+        Zero Latency.<br>
+        <span class="text-gradient">Pure Light.</span>
+      </h1>
+      <p class="text-base sm:text-xl md:text-3xl font-medium text-theme-textMuted tracking-tight max-w-3xl mx-auto mt-6 px-2">
+        The ultimate real-time BLE music visualizer for analog RGB LED strips.
+      </p>
+    </div>
+    
+    <div class="absolute bottom-12 inset-x-0 flex flex-col items-center animate-bounce opacity-50" style="z-index:1">
+      <span class="text-xs font-medium tracking-widest uppercase mb-2 text-theme-textMuted">Scroll to explore</span>
+      <svg class="w-4 h-4 text-theme-text" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg>
+    </div>
+  </header>
+
+  <section class="story-container">
+    <div class="story-sticky" id="story-trigger-1">
+      <div class="cinematic-text text-2xl sm:text-4xl md:text-6xl font-semibold tracking-tight text-theme-text max-w-4xl leading-tight" data-step="1">
+        Most LED apps listen to your music <br>
+        <span class="text-theme-textMuted">through a terrible phone microphone.</span>
+      </div>
+      <div class="cinematic-text text-2xl sm:text-4xl md:text-6xl font-semibold tracking-tight text-theme-text max-w-4xl leading-tight" data-step="2">
+        The result?<br>
+        <span class="text-[#ff3b30]">Delay. Disconnects. Disappointment.</span>
+      </div>
+      <div class="cinematic-text text-3xl sm:text-5xl md:text-7xl font-bold tracking-tighter text-theme-text max-w-5xl leading-none" data-step="3">
+        Audionyx bypasses the mic entirely.<br>
+        <span class="text-theme-accent">Direct kernel audio loopback.</span>
+      </div>
+    </div>
+  </section>
+
+  <section id="simulator" class="min-h-screen py-14 md:py-24 flex items-center justify-center px-4 sm:px-6 relative">
+    <div class="max-w-6xl w-full">
+      <div class="text-center mb-8 md:mb-16 reveal">
+        <h2 class="text-3xl sm:text-5xl md:text-7xl font-bold tracking-tighter mb-3 md:mb-6">Experience it now.</h2>
+        <p class="text-sm sm:text-xl text-theme-textMuted font-medium max-w-2xl mx-auto">Live WASAPI FFT simulation. Interact with the engine directly.</p>
+      </div>
+
+      <!-- Apple-style Hardware Display -->
+      <div class="glass-panel squircle p-4 md:p-12 shadow-glow reveal">
+        <div class="flex flex-col md:flex-row gap-5 md:gap-12 items-start md:items-center">
+          
+          <!-- Control Panel -->
+          <div class="w-full md:w-1/3 space-y-4 md:space-y-8">
+            <div>
+              <h3 class="text-theme-textMuted text-xs font-semibold uppercase tracking-widest mb-3">Select Mood</h3>
+              <div class="flex flex-row md:flex-col gap-2 md:gap-3 overflow-x-auto pb-1 md:pb-0 snap-x">
+                <button onclick="setSimMode(this,'spectrum')" class="sim-btn snap-start shrink-0 text-left px-4 md:px-6 py-3 md:py-4 rounded-xl md:rounded-2xl bg-theme-bgAlt border border-theme-accent text-theme-text font-medium transition-all shadow-[0_0_20px_var(--accent-glow)] text-sm">Spectrum <span class="hidden md:block text-xs text-theme-textMuted font-normal mt-1">Cinematic palette</span></button>
+                <button onclick="setSimMode(this,'pulse')" class="sim-btn snap-start shrink-0 text-left px-4 md:px-6 py-3 md:py-4 rounded-xl md:rounded-2xl bg-theme-bg border border-theme-border text-theme-textMuted hover:text-theme-text transition-all text-sm">Pulse <span class="hidden md:block text-xs opacity-60 font-normal mt-1">Deep bass hits</span></button>
+                <button onclick="setSimMode(this,'beats')" class="sim-btn snap-start shrink-0 text-left px-4 md:px-6 py-3 md:py-4 rounded-xl md:rounded-2xl bg-theme-bg border border-theme-border text-theme-textMuted hover:text-theme-text transition-all text-sm">Beats <span class="hidden md:block text-xs opacity-60 font-normal mt-1">Sharp flux detection</span></button>
+              </div>
+            </div>
+            
+            <div class="flex items-center justify-between p-3 md:p-6 rounded-xl md:rounded-2xl bg-theme-bgAlt border border-theme-border">
+              <div>
+                <div class="text-sm font-semibold">Visualizer Engine</div>
+                <div class="text-xs text-theme-textMuted">120Hz Loop</div>
+              </div>
+              <!-- iOS Style Toggle -->
+              <label class="relative inline-flex items-center cursor-pointer">
+                <input type="checkbox" id="sim-power" class="sr-only peer" checked>
+                <div class="w-14 h-8 bg-theme-bg border border-theme-border peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[4px] after:left-[4px] after:bg-theme-textMuted after:border-gray-300 after:border after:rounded-full after:h-6 after:w-6 after:transition-all peer-checked:bg-theme-accent peer-checked:after:bg-white"></div>
+              </label>
+            </div>
+          </div>
+
+          <!-- Display Canvas -->
+          <div class="w-full md:w-2/3 bg-black rounded-[1.5rem] md:rounded-[2rem] p-4 md:p-8 border border-theme-border relative overflow-hidden shadow-2xl flex flex-col justify-center min-h-[260px] md:min-h-[400px]">
+            <!-- Subtle reflection overlay -->
+            <div class="absolute inset-0 bg-gradient-to-tr from-transparent via-white/[0.03] to-transparent pointer-events-none"></div>
+            
+            <div class="mb-8">
+              <div class="flex justify-between items-end mb-2">
+                <span class="text-[10px] font-mono text-white/50 tracking-widest uppercase">Physical Strip Output</span>
+                <span class="text-[10px] font-mono text-theme-accent animate-pulse">BLE TX ACTIVE</span>
+              </div>
+              <canvas id="led-canvas" class="w-full h-16 rounded-xl block bg-white/5 border border-white/10"></canvas>
+            </div>
+
+            <div>
+               <div class="flex justify-between items-end mb-2">
+                <span class="text-[10px] font-mono text-white/50 tracking-widest uppercase">DSP Pipeline (FFT)</span>
+                <span class="text-[10px] font-mono text-white/50"><span id="fps-counter">120</span> FPS</span>
+              </div>
+              <canvas id="wave-canvas" class="w-full h-32 rounded-xl block bg-white/5 border border-white/10"></canvas>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="hardware" class="py-16 md:py-32 px-4 sm:px-6">
+    <div class="max-w-7xl mx-auto">
+      <div class="grid lg:grid-cols-2 gap-10 lg:gap-20 items-center">
+        <div class="reveal">
+          <h2 class="text-3xl sm:text-4xl md:text-6xl font-bold tracking-tighter mb-4 md:mb-8 leading-tight">
+            Built strictly for <br>
+            <span class="text-theme-textMuted">analog RGB strips.</span>
+          </h2>
+          <p class="text-xl text-theme-textMuted leading-relaxed mb-10 font-medium">
+            Audionyx targets analog (non-addressable) LED strips with 4 terminals: <strong class="text-theme-text">+5V, R, G, B</strong>. 
+            These are the inexpensive strips bundled with small BLE controllers.
+          </p>
+          
+          <div class="glass-panel rounded-3xl overflow-hidden">
+            <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm md:text-base">
+              <thead class="bg-theme-bgAlt border-b border-theme-border font-medium text-theme-textMuted">
+                <tr>
+                  <th class="px-3 sm:px-6 py-3 sm:py-4 text-sm">Specification</th>
+                  <th class="px-3 sm:px-6 py-3 sm:py-4 text-theme-text text-sm">Analog (Audionyx)</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-theme-border font-medium">
+                <tr>
+                  <td class="px-3 sm:px-6 py-3 sm:py-5 text-sm">Terminals</td>
+                  <td class="px-3 sm:px-6 py-3 sm:py-5 text-theme-accent text-sm">4 pins: +5V, R, G, B</td>
+                </tr>
+                <tr>
+                  <td class="px-3 sm:px-6 py-3 sm:py-5 text-sm">Control</td>
+                  <td class="px-3 sm:px-6 py-3 sm:py-5 text-sm">Uniform color per strip</td>
+                </tr>
+                <tr>
+                  <td class="px-3 sm:px-6 py-3 sm:py-5 text-sm">Controller</td>
+                  <td class="px-3 sm:px-6 py-3 sm:py-5 text-sm">BLE Box (ELK-BLEDOM)</td>
+                </tr>
+                <tr>
+                  <td class="px-3 sm:px-6 py-3 sm:py-5 text-sm">Protocol</td>
+                  <td class="px-3 sm:px-6 py-3 sm:py-5 font-mono text-xs sm:text-sm">BLE GATT (0x7E)</td>
+                </tr>
+              </tbody>
+            </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="flex flex-col gap-6 reveal">
+          <div class="glass-panel rounded-3xl overflow-hidden relative aspect-video shadow-xl border border-theme-border bg-black/40">
+             <img src="../assets/analog%20vs%20digital%20strip.jpg" alt="Analog vs digital strip" class="w-full h-full object-contain hw-img" onerror="this.style.display='none'">
+          </div>
+          <div class="grid grid-cols-2 gap-6">
+            <div class="glass-panel rounded-3xl overflow-hidden aspect-square border border-theme-border bg-black/40">
+              <img src="../assets/Strip%20showing%204%20terminals%20+V%20R%20G%20B.jpg" alt="4 terminals +V R G B" class="w-full h-full object-contain hw-img" onerror="this.style.display='none'">
+            </div>
+            <div class="glass-panel rounded-3xl overflow-hidden aspect-square border border-theme-border bg-black/40">
+               <img src="../assets/5V%20controller%20board%20with%20usb.jpg" alt="5V controller board" class="w-full h-full object-contain hw-img" onerror="this.style.display='none'">
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="features" class="py-16 md:py-32 px-4 sm:px-6 bg-theme-bgAlt border-y border-theme-border">
+    <div class="max-w-7xl mx-auto">
+      <div class="text-center mb-12 md:mb-20 reveal">
+        <h2 class="text-4xl md:text-7xl font-bold tracking-tighter mb-6">Engineered for speed.</h2>
+        <p class="text-xl text-theme-textMuted font-medium max-w-2xl mx-auto">A pure decoupled producer-consumer async architecture.</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6 md:auto-rows-[250px]">
+        <!-- Bento 1: WASAPI Loopback -->
+        <div class="md:col-span-2 glass-panel rounded-[2rem] p-10 flex flex-col justify-end relative overflow-hidden reveal">
+          <div class="absolute top-10 right-10 w-32 h-32 bg-theme-accent/20 rounded-full blur-3xl"></div>
+          <div class="absolute top-10 left-10 w-12 h-12 rounded-2xl bg-theme-accent/10 border border-theme-accent/20 flex items-center justify-center">
+            <svg class="w-6 h-6 text-theme-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M19.114 5.636a9 9 0 010 12.728M16.463 8.288a5.25 5.25 0 010 7.424M6.75 8.25l4.72-4.72a.75.75 0 011.28.53v15.88a.75.75 0 01-1.28.53l-4.72-4.72H4.51c-.88 0-1.704-.507-1.938-1.354A9.01 9.01 0 012.25 12c0-.83.112-1.633.322-2.396C2.806 8.756 3.63 8.25 4.51 8.25H6.75z"/></svg>
+          </div>
+          <h3 class="text-3xl font-bold tracking-tight mb-2">WASAPI Loopback</h3>
+          <p class="text-theme-textMuted font-medium text-lg max-w-md">Captures system audio internally. No microphone required. Zero input lag.</p>
+        </div>
+        
+        <!-- Bento 2: Real-Time FFT -->
+        <div class="glass-panel rounded-[2rem] p-10 flex flex-col justify-end relative reveal delay-100">
+          <div class="absolute top-10 left-10 w-12 h-12 rounded-2xl bg-theme-accent/10 border border-theme-accent/20 flex items-center justify-center">
+            <svg class="w-6 h-6 text-theme-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z"/></svg>
+          </div>
+          <h3 class="text-3xl font-bold tracking-tight mb-2">Real-Time FFT</h3>
+          <p class="text-theme-textMuted font-medium">Numpy-powered spectrum analysis.</p>
+        </div>
+
+        <!-- Bento 3: Auto Discovery -->
+        <div class="glass-panel rounded-[2rem] p-10 flex flex-col justify-end relative reveal">
+          <div class="absolute top-10 left-10 w-12 h-12 rounded-2xl bg-theme-accent/10 border border-theme-accent/20 flex items-center justify-center">
+            <svg class="w-6 h-6 text-theme-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M8.288 15.038a5.25 5.25 0 017.424 0M5.106 11.856c3.807-3.808 9.98-3.808 13.788 0M1.924 8.674c5.565-5.565 14.587-5.565 20.152 0M12.53 18.22l-.53.53-.53-.53a.75.75 0 011.06 0z"/></svg>
+          </div>
+          <h3 class="text-3xl font-bold tracking-tight mb-2">Auto Discovery</h3>
+          <p class="text-theme-textMuted font-medium">Zero config. Scans and connects to BLE strips instantly.</p>
+        </div>
+
+        <!-- Bento 4: Async Python -->
+        <div class="md:col-span-2 glass-panel rounded-[2rem] p-10 flex items-end justify-between reveal delay-100 relative overflow-hidden">
+          <div class="absolute top-10 left-10 w-12 h-12 rounded-2xl bg-theme-accent/10 border border-theme-accent/20 flex items-center justify-center">
+            <svg class="w-6 h-6 text-theme-accent" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 7.5l3 2.25-3 2.25m4.5 0h3m-9 8.25h13.5A2.25 2.25 0 0021 18V6a2.25 2.25 0 00-2.25-2.25H5.25A2.25 2.25 0 003 6v12a2.25 2.25 0 002.25 2.25z"/></svg>
+          </div>
+          <div>
+            <h3 class="text-3xl font-bold tracking-tight mb-2">Async Python</h3>
+            <p class="text-theme-textMuted font-medium text-lg max-w-sm">Thread-safe queues decouple audio analysis from the BLE transmission loop.</p>
+          </div>
+          <!-- Decorative bars -->
+          <div class="hidden md:flex gap-2 items-end h-24 opacity-50">
+            <div class="w-4 bg-theme-accent rounded-t-sm h-full animate-pulse"></div>
+            <div class="w-4 bg-theme-text rounded-t-sm h-2/3"></div>
+            <div class="w-4 bg-theme-textMuted rounded-t-sm h-1/3"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="developer" class="py-16 md:py-32 px-4 sm:px-6">
+    <div class="max-w-7xl mx-auto">
+      <div class="grid lg:grid-cols-2 gap-10 lg:gap-20 items-start">
+        <div class="reveal">
+          <h2 class="text-2xl sm:text-4xl md:text-6xl font-bold tracking-tighter mb-5 md:mb-8 leading-tight">Designed to be <br><span class="text-theme-textMuted">extended.</span></h2>
+          <p class="text-sm sm:text-base md:text-xl text-theme-textMuted leading-relaxed mb-6 md:mb-10 font-medium">
+            Add a custom visualizer or device adapter in minutes. The codebase relies on clean Python abstractions with strict type hints.
+          </p>
+          
+          <div class="glass-panel p-4 sm:p-6 md:p-8 rounded-2xl md:rounded-3xl mb-4 md:mb-6">
+             <div class="font-mono text-xs sm:text-sm font-semibold text-theme-accent mb-3">$ audionyx run --effect spectrum</div>
+             <p class="text-theme-textMuted font-medium mb-3 text-sm">Start the pipeline. Override settings via Typer CLI or the centralized YAML config.</p>
+             <div class="flex flex-wrap gap-2">
+                <div class="px-3 py-1.5 rounded-lg bg-theme-bgAlt border border-theme-border text-xs font-mono">scan</div>
+                <div class="px-3 py-1.5 rounded-lg bg-theme-bgAlt border border-theme-border text-xs font-mono">config</div>
+                <div class="px-3 py-1.5 rounded-lg bg-theme-bgAlt border border-theme-border text-xs font-mono">benchmark</div>
+             </div>
+          </div>
+        </div>
+
+        <div class="reveal delay-200">
+          <!-- macOS style Window -->
+          <div class="rounded-2xl overflow-hidden border border-theme-border shadow-2xl bg-theme-bgAlt">
+            <div class="flex items-center gap-2 px-4 py-3 border-b border-theme-border bg-theme-bg">
+              <div class="w-3 h-3 rounded-full bg-[#ff5f56]"></div>
+              <div class="w-3 h-3 rounded-full bg-[#ffbd2e]"></div>
+              <div class="w-3 h-3 rounded-full bg-[#27c93f]"></div>
+              <span class="ml-2 text-xs font-mono text-theme-textMuted">custom_visualizer.py</span>
+            </div>
+            <pre class="m-0 text-xs sm:text-sm overflow-x-auto"><code class="language-python">from audionyx.visualizers.base import BaseVisualizer
+from audionyx.visualizers.registry import register_visualizer
+from audionyx.audio.filters import NormalizedAudio
+from audionyx.utils.math_utils import clamp
+
+class FireVisualizer(BaseVisualizer):
+    name = "fire"
+    
+    def render(self, audio: NormalizedAudio) -> tuple[int, int, int]:
+        flame = audio.bass ** 1.3
+        flicker = audio.flux * 0.5
+        intensity = min(1.0, flame * 1.5 + flicker)
+        
+        r = clamp(255 * intensity)
+        g = clamp(80 * intensity * (0.3 + audio.mids * 0.7))
+        b = clamp(10 * intensity * audio.treble)
+        return (r, g, b)
+
+register_visualizer("fire", FireVisualizer)</code></pre>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="py-12 px-6 border-t border-theme-border bg-theme-bgAlt text-center">
+    <div class="max-w-4xl mx-auto">
+      <h2 class="text-2xl font-bold tracking-tight mb-4">Open Source & Community Driven</h2>
+      <p class="text-theme-textMuted font-medium mb-8">Audionyx is MIT licensed. Built for the community.</p>
+      
+      <div class="flex flex-wrap justify-center gap-4 mb-12">
+        <a href="https://github.com/mr-anjaneyam/audionyx" target="_blank" class="bg-theme-text text-theme-bg px-8 py-3 rounded-full font-semibold hover:scale-105 transition-transform">
+          View Repository
+        </a>
+        <a href="https://github.com/mr-anjaneyam/audionyx/issues" target="_blank" class="px-8 py-3 rounded-full font-semibold text-theme-text border border-theme-border hover:bg-theme-bg transition-colors">
+          Report an Issue
+        </a>
+      </div>
+      
+      <p class="text-sm text-theme-textMuted">MIT License &copy; 2025 <a href="https://github.com/mr-anjaneyam" class="text-theme-text hover:underline">mr-anjaneyam</a></p>
+    </div>
+  </footer>
+
+  <div class="fixed bottom-5 inset-x-0 flex justify-center z-50 pointer-events-none">
+  <div class="pointer-events-auto">
+    <div class="glass-panel p-2 rounded-full flex items-center gap-2 shadow-apple border border-theme-border">
+      <button onclick="setTheme('dark')" class="w-8 h-8 rounded-full bg-black border border-white/20 focus:outline-none focus:ring-2 focus:ring-white/50 transition-all hover:scale-110" title="Pro Dark"></button>
+      <button onclick="setTheme('light')" class="w-8 h-8 rounded-full bg-white border border-black/20 focus:outline-none focus:ring-2 focus:ring-black/50 transition-all hover:scale-110" title="Snow Light"></button>
+      <button onclick="setTheme('aurora')" class="w-8 h-8 rounded-full bg-[#050511] border border-[#00ffcc]/50 focus:outline-none focus:ring-2 focus:ring-[#00ffcc] transition-all hover:scale-110 shadow-[0_0_10px_rgba(0,255,204,0.3)]" title="Aurora Neon"></button>
+    </div>
+  </div>
+  </div>
+
+  <script>
+    /* Theme Engine */
+    function setTheme(theme) {
+      document.documentElement.setAttribute('data-theme', theme);
+      const glow = document.getElementById('ambient-glow');
+      if(theme === 'aurora') glow.style.opacity = '1';
+      else glow.style.opacity = '0';
+      if(window.drawWave) window.drawWave();
+    }
+
+    /* Mobile Nav */
+    let mobOpen = false;
+    function toggleMobNav() {
+      mobOpen = !mobOpen;
+      const nav = document.getElementById('mob-nav');
+      const h1 = document.getElementById('hb1');
+      const h2 = document.getElementById('hb2');
+      const h3 = document.getElementById('hb3');
+      if (mobOpen) {
+        nav.style.display = 'block';
+        if(h1) h1.style.transform = 'rotate(45deg) translate(4px,4px)';
+        if(h2) h2.style.opacity = '0';
+        if(h3) { h3.style.transform = 'rotate(-45deg) translate(3px,-3px)'; h3.style.width = '20px'; }
+      } else {
+        closeMobNav();
+      }
+    }
+    function closeMobNav() {
+      mobOpen = false;
+      const nav = document.getElementById('mob-nav');
+      const h1 = document.getElementById('hb1');
+      const h2 = document.getElementById('hb2');
+      const h3 = document.getElementById('hb3');
+      if(nav) nav.style.display = 'none';
+      if(h1) h1.style.transform = '';
+      if(h2) h2.style.opacity = '';
+      if(h3) { h3.style.transform = ''; h3.style.width = ''; }
+    }
+
+    /* Cinematic Scroll Controller */
+    document.addEventListener('DOMContentLoaded', () => {
+      hljs.highlightAll();
+
+      // Intersection Observer for standard reveals
+      const revealObs = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('visible');
+          }
+        });
+      }, { threshold: 0.1, rootMargin: "0px 0px -50px 0px" });
+      document.querySelectorAll('.reveal').forEach(el => revealObs.observe(el));
+
+      // Scroll event for Cinematic Storytelling (The Problem/Solution text)
+      const storySection = document.querySelector('.story-container');
+      const texts = document.querySelectorAll('.cinematic-text');
+      
+      if(storySection && texts.length > 0) {
+        window.addEventListener('scroll', () => {
+          const rect = storySection.getBoundingClientRect();
+          const scrollProgress = -rect.top / (rect.height - window.innerHeight);
+          
+          // Determine which text should be visible based on scroll progress (0 to 1)
+          let activeIndex = -1;
+          if (scrollProgress > 0.1 && scrollProgress < 0.4) activeIndex = 0;
+          else if (scrollProgress >= 0.4 && scrollProgress < 0.7) activeIndex = 1;
+          else if (scrollProgress >= 0.7 && scrollProgress <= 1.1) activeIndex = 2;
+
+          texts.forEach((text, index) => {
+            if (index === activeIndex) {
+              text.classList.add('in-view');
+              text.classList.remove('exit-view');
+            } else if (index < activeIndex) {
+              text.classList.remove('in-view');
+              text.classList.add('exit-view');
+            } else {
+              text.classList.remove('in-view');
+              text.classList.remove('exit-view');
+            }
+          });
+        }, {passive: true});
+      }
+    });
+
+    /* Global Canvas State */
+    let simMode = 'spectrum';
+    let isSimOn = true;
+    
+    document.getElementById('sim-power').addEventListener('change', (e) => {
+      isSimOn = e.target.checked;
+    });
+
+    function setSimMode(btn, mode) {
+      simMode = mode;
+      document.querySelectorAll('.sim-btn').forEach(b => {
+        b.classList.remove('bg-theme-bgAlt', 'border-theme-accent', 'text-theme-text', 'shadow-[0_0_20px_var(--accent-glow)]');
+        b.classList.add('bg-theme-bg', 'border-theme-border', 'text-theme-textMuted');
+      });
+      btn.classList.remove('bg-theme-bg', 'border-theme-border', 'text-theme-textMuted');
+      btn.classList.add('bg-theme-bgAlt', 'border-theme-accent', 'text-theme-text', 'shadow-[0_0_20px_var(--accent-glow)]');
+    }
+
+    /* Hero Background: floating gradient orbs */
+    (function(){
+      const c = document.getElementById('hero-bg'); if(!c) return;
+      const x = c.getContext('2d');
+      let W, H;
+      const orbs = [
+        {x:0.2, y:0.3, r:0.35, h:210, spd:0.00018},
+        {x:0.75, y:0.6, r:0.30, h:260, spd:-0.00013},
+        {x:0.5, y:0.1, r:0.25, h:190, spd:0.00022},
+        {x:0.9, y:0.2, r:0.20, h:300, spd:-0.00017},
+      ];
+      let t = 0;
+      function rz(){ W = c.width = innerWidth; H = c.height = innerHeight; }
+      function dr(){
+        t++;
+        x.clearRect(0,0,W,H);
+        orbs.forEach(o => {
+          const ox = (o.x + Math.sin(t * o.spd * 1000) * 0.08) * W;
+          const oy = (o.y + Math.cos(t * o.spd * 700) * 0.06) * H;
+          const rad = o.r * Math.min(W, H);
+          const hue = (o.h + t * Math.abs(o.spd) * 8000) % 360;
+          const g = x.createRadialGradient(ox, oy, 0, ox, oy, rad);
+          g.addColorStop(0, `hsla(${hue},70%,55%,0.07)`);
+          g.addColorStop(1, 'transparent');
+          x.fillStyle = g;
+          x.fillRect(0,0,W,H);
+        });
+        requestAnimationFrame(dr);
+      }
+      addEventListener('resize', rz, {passive:true}); rz(); dr();
+    })();
+
+    /* Top Progress Strip (Pixel Strip) */
+    (function(){
+      const c = document.getElementById('pixel-strip'); if(!c) return;
+      const x = c.getContext('2d'); let W, t = 0;
+      function rz() { W = c.width = innerWidth; c.height = 4; }
+      function dr() {
+        t += 0.01; x.clearRect(0,0,W,4);
+        for(let i=0; i<W; i++) {
+          const h = (i/W * 360 + t*100) % 360;
+          x.fillStyle = `hsla(${h}, 80%, 60%, 0.5)`;
+          x.fillRect(i,0,1,4);
+        }
+        requestAnimationFrame(dr);
+      }
+      window.addEventListener('resize', rz, {passive: true}); rz(); dr();
+    })();
+
+    /* Main Engine Simulation */
+    (function(){
+      const ledC = document.getElementById('led-canvas');
+      const waveC = document.getElementById('wave-canvas');
+      if(!ledC || !waveC) return;
+      
+      const lx = ledC.getContext('2d');
+      const wx = waveC.getContext('2d');
+      let t = 0, frames = 0, lastTime = performance.now();
+      const numLeds = 40;
+      
+      // DSP State
+      let bass=0, mids=0, treble=0, flux=0;
+      let smoothB=0, smoothM=0, smoothT=0;
+
+      // Audio simulation math
+      function noise(t, f) { return (Math.sin(t*f) + Math.sin(t*f*2.1) + Math.sin(t*f*.8)) / 3; }
+      function clamp(v) { return Math.max(0, Math.min(255, Math.round(v))); }
+
+      function updateAudio() {
+        if(!isSimOn) { bass=mids=treble=flux=0; } else {
+          bass = ((noise(t,1.2)+1)/2)*.9 + Math.random()*.1;
+          mids = ((noise(t,2.5)+1)/2)*.7 + Math.random()*.1;
+          treble = ((noise(t,4.2)+1)/2)*.6 + Math.random()*.1;
+          flux = Math.abs(noise(t,5.1))*.8;
+        }
+        smoothB = smoothB*.7 + bass*.3;
+        smoothM = smoothM*.7 + mids*.3;
+        smoothT = smoothT*.7 + treble*.3;
+      }
+
+      function getColor() {
+        if(!isSimOn) return [0,0,0];
+        const w = Math.sin(t*3)*.2 + .8;
+        switch(simMode) {
+          case 'spectrum': 
+            const I = Math.min(1, smoothB*1.5 + flux*.3);
+            return [clamp((smoothB*200+50)*I), clamp((smoothM*150+20)*I), clamp(200-smoothB*100)];
+          case 'pulse': 
+            const I2 = Math.min(1, smoothB*1.8)*w;
+            return [clamp(I2*255), clamp(I2*50), clamp(I2*20)];
+          case 'beats': 
+            const I3 = Math.min(1, (flux*1.5 + smoothB*.5))*w;
+            return [clamp(I3*120), clamp(I3*255), clamp(I3*200)];
+        }
+        return [0,0,0];
+      }
+
+      function drawLEDs() {
+        const W = ledC.offsetWidth * devicePixelRatio;
+        const H = ledC.offsetHeight * devicePixelRatio;
+        ledC.width = W; ledC.height = H;
+        
+        const [r,g,b] = getColor();
+        const gap = W/numLeds;
+        
+        lx.clearRect(0,0,W,H);
+        
+        // Single color analog strip behavior
+        for(let i=0; i<numLeds; i++) {
+          const px = i*gap;
+          
+          // Glow
+          lx.shadowBlur = 15;
+          lx.shadowColor = `rgba(${r},${g},${b},0.6)`;
+          lx.fillStyle = `rgb(${r},${g},${b})`;
+          
+          // Draw chip
+          lx.beginPath();
+          lx.roundRect(px + gap*.2, H*.3, gap*.6, H*.4, 4);
+          lx.fill();
+        }
+        lx.shadowBlur = 0;
+      }
+
+      window.drawWave = function() {
+        const W = waveC.offsetWidth * devicePixelRatio;
+        const H = waveC.offsetHeight * devicePixelRatio;
+        waveC.width = W; waveC.height = H;
+        
+        wx.clearRect(0,0,W,H);
+        const mid = H/2;
+        wx.beginPath();
+        wx.moveTo(0, mid);
+        
+        for(let i=0; i<=W; i+=2) {
+          const p = i/W;
+          const amp = (smoothB*.6 + smoothM*.3 + smoothT*.1) * mid * (isSimOn?1:0.05);
+          const y = mid + Math.sin(p*Math.PI*10 + t*5)*amp*.7 + Math.sin(p*Math.PI*4 + t*3)*amp*.4;
+          wx.lineTo(i, y);
+        }
+        
+        // Match theme accent color
+        const theme = document.documentElement.getAttribute('data-theme');
+        let color = '255,255,255';
+        if(theme === 'dark') color = '41,151,255';
+        if(theme === 'light') color = '0,102,204';
+        if(theme === 'aurora') color = '0,255,204';
+
+        wx.strokeStyle = `rgba(${color}, 0.8)`;
+        wx.lineWidth = 3;
+        wx.stroke();
+        
+        wx.lineTo(W, H); wx.lineTo(0, H); wx.closePath();
+        const grad = wx.createLinearGradient(0,0,0,H);
+        grad.addColorStop(0, `rgba(${color}, 0.2)`);
+        grad.addColorStop(1, 'transparent');
+        wx.fillStyle = grad;
+        wx.fill();
+      };
+
+      function updateStats() {
+        frames++;
+        const now = performance.now();
+        if(now - lastTime > 1000) {
+          document.getElementById('fps-counter').innerText = Math.round(frames*1000/(now-lastTime));
+          frames = 0; lastTime = now;
+        }
+      }
+
+      function loop() {
+        t += 0.02;
+        updateAudio();
+        drawLEDs();
+        window.drawWave();
+        updateStats();
+        requestAnimationFrame(loop);
+      }
+      
+      // Start loop
+      loop();
+    })();
+  </script>
+</body>
+</html>
