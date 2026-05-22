@@ -8,7 +8,7 @@ from audionyx.audio.beat_detection import BeatDetector
 from audionyx.audio.filters import AudioFilter, NormalizedAudio
 from audionyx.ble.client import BLEClient
 from audionyx.ble.devices import GenericBLEDevice, LEDDevice
-from audionyx.ble.discovery import scan_devices
+from audionyx.ble.discovery import scan_devices, auto_discover_led
 from audionyx.config.settings import Settings
 from audionyx.visualizers.base import BaseVisualizer
 from audionyx.visualizers.registry import get_visualizer
@@ -40,6 +40,22 @@ class Audionyx:
         fps = fps or self.settings.visualizer["fps"]
         address = address or self.settings.ble.get("address")
         char_uuid = self.settings.ble["char_uuid"]
+        auto_connect = self.settings.ble.get("auto_connect", False)
+
+        if not address and auto_connect:
+            logger.info("No address specified — auto-scanning for LED devices...")
+            discovered = asyncio.run(
+                auto_discover_led(timeout=self.settings.ble.get("scan_timeout", 10.0))
+            )
+            if discovered:
+                address = discovered["address"]
+                logger.info(f"Auto-connected to [bold]{discovered['name']}[/bold] ({address})")
+            else:
+                logger.error(
+                    "Auto-scan found no LED devices. "
+                    "Make sure your LED strip is powered on and in range."
+                )
+                return
 
         if not address:
             logger.error(

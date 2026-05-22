@@ -1,3 +1,6 @@
+import asyncio
+import platform
+
 from bleak import BleakScanner
 
 from audionyx.utils.logger import get_logger
@@ -21,9 +24,23 @@ KNOWN_LED_PREFIXES = [
 ]
 
 
+def _scanner_kwargs() -> dict:
+    """Return platform-specific BleakScanner kwargs."""
+    kwargs: dict = {}
+    if platform.system() == "Linux":
+        # On Linux/BlueZ, use passive scanning by default for broader compat.
+        # Adapter can be overridden via AUDIONYX_BLE_ADAPTER env var (e.g. "hci1").
+        import os
+        adapter = os.environ.get("AUDIONYX_BLE_ADAPTER")
+        if adapter:
+            kwargs["adapter"] = adapter
+    return kwargs
+
+
 async def scan_devices(timeout: float = 10.0) -> list[dict]:
     logger.info(f"Scanning for BLE devices ({timeout}s)...")
-    devices = await BleakScanner.discover(timeout=timeout)
+    scanner_kwargs = _scanner_kwargs()
+    devices = await BleakScanner.discover(timeout=timeout, **scanner_kwargs)
 
     results = []
     for device in devices:
@@ -39,9 +56,22 @@ async def scan_devices(timeout: float = 10.0) -> list[dict]:
     return results
 
 
-async def auto_discover_led(timeout: float = 10.0) -> dict | None:
-    devices = await scan_devices(timeout)
-    led_devices = [d for d in devices if d["is_led"]]
-    if led_devices:
-        return led_devices[0]
+async def auto_discover_led(timeout: float = 10.0, retries: int = 2) -> dict | None:
+    """Scan for LED devices with automatic retries.
+
+    On Linux/BlueZ the first scan can sometimes miss devices,
+    so we retry up to `retries` additional times.
+    """
+    for attempt in range(1 + retries):
+        devices = await scan_devices(timeout)
+        led_devices = [d for d in devices if d["is_led"]]
+        if led_devices:
+            logger.info(
+                f"Auto-discovered LED device: [bold]{led_devices[0]['name']}[/bold] "
+                f"({led_devices[0]['address']})"
+            )
+            return led_devices[0]
+        if attempt < retries:
+            logger.info("No LED devices found, retrying scan...")
+            await asyncio.sleep(1)
     return None

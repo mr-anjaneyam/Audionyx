@@ -24,6 +24,7 @@ def run(
     address: Optional[str] = typer.Option(None, "--address", "-a", help="BLE device MAC address"),
     char_uuid: Optional[str] = typer.Option(None, "--uuid", "-u", help="BLE characteristic UUID"),
     fps: int = typer.Option(120, "--fps", "-f", help="Target frames per second"),
+    auto: bool = typer.Option(True, "--auto/--no-auto", help="Auto-scan and connect if no address given"),
     debug: bool = typer.Option(False, "--debug", "-d", help="Enable debug logging"),
 ):
     """Run the music visualizer."""
@@ -33,6 +34,8 @@ def run(
     overrides = {}
     if char_uuid:
         overrides["ble"] = {"char_uuid": char_uuid}
+    if auto and not address:
+        overrides.setdefault("ble", {})["auto_connect"] = True
 
     if overrides:
         settings.update(overrides)
