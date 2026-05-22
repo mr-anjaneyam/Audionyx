@@ -15,6 +15,7 @@ class AudioCapture:
         self._pyaudio = None
         self._stream = None
         self._sample_rate: int = 48000
+        self._channels: int = 2
 
     def open(self) -> None:
         if _IS_LINUX:
@@ -23,7 +24,13 @@ class AudioCapture:
             self._open_windows()
 
     def _open_windows(self) -> None:
-        import pyaudiowpatch as pyaudio
+        try:
+            import pyaudiowpatch as pyaudio
+        except ImportError:
+            raise RuntimeError(
+                "pyaudiowpatch is required on Windows.\n"
+                "Install it with:  pip install pyaudiowpatch"
+            )
 
         self._pa_module = pyaudio
         self._pyaudio = pyaudio.PyAudio()
@@ -35,11 +42,12 @@ class AudioCapture:
             )
 
         self._sample_rate = int(loopback["defaultSampleRate"])
+        self._channels = 2
         logger.info(f"Listening to: [bold]{loopback['name']}[/bold]")
 
         self._stream = self._pyaudio.open(
             format=pyaudio.paInt16,
-            channels=2,
+            channels=self._channels,
             rate=self._sample_rate,
             input=True,
             input_device_index=loopback["index"],
@@ -47,7 +55,14 @@ class AudioCapture:
         )
 
     def _open_linux(self) -> None:
-        import pyaudio
+        try:
+            import pyaudio
+        except ImportError:
+            raise RuntimeError(
+                "PyAudio is required on Linux.\n"
+                "Install system dependency first:  sudo apt install portaudio19-dev\n"
+                "Then install PyAudio:  pip install pyaudio"
+            )
 
         self._pa_module = pyaudio
         self._pyaudio = pyaudio.PyAudio()
@@ -56,16 +71,22 @@ class AudioCapture:
             raise RuntimeError(
                 "Could not find a PulseAudio/PipeWire monitor device. "
                 "Ensure an audio output is active and PulseAudio or PipeWire is running.\n"
-                "You may need to load the monitor module:\n"
-                "  pactl load-module module-loopback"
+                "You may need to install PulseAudio:  sudo apt install pulseaudio\n"
+                "Or load the monitor module:  pactl load-module module-loopback"
             )
 
         self._sample_rate = int(monitor["defaultSampleRate"])
-        logger.info(f"Listening to: [bold]{monitor['name']}[/bold]")
+        self._channels = min(int(monitor.get("maxInputChannels", 2)), 2)
+        if self._channels < 1:
+            self._channels = 1
+        logger.info(
+            f"Listening to: [bold]{monitor['name']}[/bold] "
+            f"({self._channels}ch @ {self._sample_rate}Hz)"
+        )
 
         self._stream = self._pyaudio.open(
             format=pyaudio.paInt16,
-            channels=2,
+            channels=self._channels,
             rate=self._sample_rate,
             input=True,
             input_device_index=monitor["index"],
@@ -79,8 +100,10 @@ class AudioCapture:
             self._stream.read(self.chunk_size, exception_on_overflow=False),
             dtype=np.int16,
         )
-        # Stereo to mono (take left channel)
-        return raw[::2]
+        if self._channels >= 2:
+            # Stereo to mono (take left channel)
+            return raw[::2]
+        return raw
 
     @property
     def sample_rate(self) -> int:
@@ -113,20 +136,35 @@ class AudioCapture:
         monitor_device = None
         for i in range(device_count):
             dev = self._pyaudio.get_device_info_by_index(i)
-            if dev.get("maxInputChannels", 0) < 2:
+            if dev.get("maxInputChannels", 0) < 1:
                 continue
             name = dev.get("name", "").lower()
-            # PulseAudio/PipeWire monitor sources contain "monitor" in the name
+            # PulseAudio: "Monitor of <sink>", PipeWire: "<sink>.monitor"
             if "monitor" in name:
                 monitor_device = dev
                 break
 
-        # Fallback: try the default input device (may be a monitor on some setups)
+        # Second pass: look for any device with "sink" or "output" (PipeWire variants)
+        if monitor_device is None:
+            for i in range(device_count):
+                dev = self._pyaudio.get_device_info_by_index(i)
+                if dev.get("maxInputChannels", 0) < 1:
+                    continue
+                name = dev.get("name", "").lower()
+                if "sink" in name or "output" in name:
+                    monitor_device = dev
+                    break
+
+        # Fallback: try the default input device
         if monitor_device is None:
             try:
                 default_input = self._pyaudio.get_default_input_device_info()
-                if default_input.get("maxInputChannels", 0) >= 2:
+                if default_input.get("maxInputChannels", 0) >= 1:
                     monitor_device = default_input
+                    logger.warning(
+                        "No monitor device found — falling back to default input. "
+                        "This captures microphone audio, not system output."
+                    )
             except Exception:
                 pass
 

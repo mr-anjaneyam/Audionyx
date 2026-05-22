@@ -9,6 +9,9 @@ from audionyx.utils.timers import PerformanceTimer, LatencyTracker
 
 logger = get_logger()
 
+MAX_RECONNECT_ATTEMPTS = 5
+RECONNECT_DELAY_S = 2.0
+
 
 class BLEClient:
     def __init__(
@@ -30,6 +33,23 @@ class BLEClient:
         await self.device.connect()
         logger.info("Connected!")
 
+    async def _reconnect(self) -> bool:
+        for attempt in range(1, MAX_RECONNECT_ATTEMPTS + 1):
+            logger.warning(f"Connection lost — reconnect attempt {attempt}/{MAX_RECONNECT_ATTEMPTS}...")
+            try:
+                await self.device.disconnect()
+            except Exception:
+                pass
+            await asyncio.sleep(RECONNECT_DELAY_S)
+            try:
+                await self.device.connect()
+                logger.info("Reconnected!")
+                return True
+            except Exception as e:
+                logger.warning(f"Reconnect failed: {e}")
+        logger.error("Could not reconnect after multiple attempts. Stopping.")
+        return False
+
     async def disconnect(self) -> None:
         await self.device.disconnect()
         logger.info("Disconnected from BLE device")
@@ -48,6 +68,11 @@ class BLEClient:
                     await self.device.send_color(sr, sg, sb)
                 except Exception as e:
                     logger.warning(f"BLE write error: {e}")
+                    if not self.device.is_connected:
+                        if not await self._reconnect():
+                            self._running = False
+                            break
+                        continue
                 elapsed = (time.perf_counter() - start) * 1000
                 self._latency.record(elapsed)
                 self._timer.tick()

@@ -43,6 +43,7 @@ class TestProtocol:
 class TestGenericBLEDevice:
     @patch("bleak.BleakClient")
     def test_device_creation(self, mock_bleak):
+        mock_bleak.return_value.is_connected = False
         device = GenericBLEDevice(
             address="AA:BB:CC:DD:EE:FF",
             char_uuid="0000fff3-0000-1000-8000-00805f9b34fb",
@@ -54,6 +55,7 @@ class TestGenericBLEDevice:
     @pytest.mark.asyncio
     async def test_connect_disconnect(self, mock_bleak_cls):
         mock_client = AsyncMock()
+        mock_client.is_connected = True
         mock_bleak_cls.return_value = mock_client
 
         device = GenericBLEDevice(
@@ -66,5 +68,6 @@ class TestGenericBLEDevice:
         mock_client.connect.assert_awaited_once()
 
         await device.disconnect()
-        assert not device.is_connected
         mock_client.disconnect.assert_awaited_once()
+        mock_client.is_connected = False
+        assert not device.is_connected

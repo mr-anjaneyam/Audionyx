@@ -40,7 +40,21 @@ def _scanner_kwargs() -> dict:
 async def scan_devices(timeout: float = 10.0) -> list[dict]:
     logger.info(f"Scanning for BLE devices ({timeout}s)...")
     scanner_kwargs = _scanner_kwargs()
-    devices = await BleakScanner.discover(timeout=timeout, **scanner_kwargs)
+    try:
+        devices = await BleakScanner.discover(timeout=timeout, **scanner_kwargs)
+    except Exception as e:
+        msg = str(e).lower()
+        if platform.system() == "Linux" and ("permission" in msg or "access denied" in msg):
+            logger.error(
+                "BLE scan permission denied. On Linux, try one of:\n"
+                "  1. Add your user to the bluetooth group:\n"
+                "       sudo usermod -aG bluetooth $USER  (then log out/in)\n"
+                "  2. Run with sudo (not recommended for regular use)\n"
+                "  3. Ensure bluetoothd is running:\n"
+                "       sudo systemctl start bluetooth"
+            )
+            return []
+        raise
 
     results = []
     for device in devices:

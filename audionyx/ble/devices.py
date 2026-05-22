@@ -1,4 +1,6 @@
 from abc import ABC, abstractmethod
+import os
+import platform
 
 
 class LEDDevice(ABC):
@@ -33,6 +35,16 @@ class LEDDevice(ABC):
         ...
 
 
+def _bleak_client_kwargs() -> dict:
+    """Platform-specific kwargs for BleakClient."""
+    kwargs: dict = {}
+    if platform.system() == "Linux":
+        adapter = os.environ.get("AUDIONYX_BLE_ADAPTER")
+        if adapter:
+            kwargs["adapter"] = adapter
+    return kwargs
+
+
 class GenericBLEDevice(LEDDevice):
     def __init__(self, address: str, char_uuid: str, device_name: str = "Generic BLE LED"):
         from bleak import BleakClient
@@ -41,20 +53,28 @@ class GenericBLEDevice(LEDDevice):
         self._address = address
         self._char_uuid = char_uuid
         self._device_name = device_name
-        self._client = BleakClient(address)
-        self._connected = False
+        self._client = BleakClient(address, **_bleak_client_kwargs())
         self._create_color_packet = create_color_packet
         self._create_power_on_packet = create_power_on_packet
         self._create_power_off_packet = create_power_off_packet
 
     async def connect(self) -> None:
-        await self._client.connect()
-        self._connected = True
+        try:
+            await self._client.connect()
+        except Exception as e:
+            msg = str(e).lower()
+            if platform.system() == "Linux" and ("permission" in msg or "access denied" in msg):
+                raise RuntimeError(
+                    "BLE permission denied. On Linux, try one of:\n"
+                    "  1. Add your user to the bluetooth group:  sudo usermod -aG bluetooth $USER\n"
+                    "  2. Run with sudo (not recommended for regular use)\n"
+                    "  3. Grant capabilities:  sudo setcap cap_net_admin,cap_net_raw+ep $(which python3)"
+                ) from e
+            raise
 
     async def disconnect(self) -> None:
-        if self._connected:
+        if self.is_connected:
             await self._client.disconnect()
-            self._connected = False
 
     async def send_color(self, r: int, g: int, b: int) -> None:
         packet = self._create_color_packet(r, g, b)
@@ -70,7 +90,7 @@ class GenericBLEDevice(LEDDevice):
 
     @property
     def is_connected(self) -> bool:
-        return self._connected
+        return self._client.is_connected
 
     @property
     def name(self) -> str:

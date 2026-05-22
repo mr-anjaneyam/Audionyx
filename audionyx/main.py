@@ -44,16 +44,22 @@ class Audionyx:
 
         if not address and auto_connect:
             logger.info("No address specified — auto-scanning for LED devices...")
-            discovered = asyncio.run(
-                auto_discover_led(timeout=self.settings.ble.get("scan_timeout", 10.0))
-            )
+            discovered = None
+            try:
+                discovered = asyncio.run(
+                    auto_discover_led(timeout=self.settings.ble.get("scan_timeout", 10.0))
+                )
+            except Exception as e:
+                logger.error(f"Auto-scan failed: {e}")
+                return
             if discovered:
                 address = discovered["address"]
-                logger.info(f"Auto-connected to [bold]{discovered['name']}[/bold] ({address})")
+                logger.info(f"Auto-selected [bold]{discovered['name']}[/bold] ({address})")
             else:
                 logger.error(
                     "Auto-scan found no LED devices. "
-                    "Make sure your LED strip is powered on and in range."
+                    "Make sure your LED strip is powered on and in range.\n"
+                    "You can also specify a device manually with --address."
                 )
                 return
 
